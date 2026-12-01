@@ -3,6 +3,7 @@ import { Poppins } from "next/font/google";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
 import HideOnDashboard from "@/components/layout/HideOnDashboard";
+import SmoothScroll from "@/components/layout/SmoothScroll";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -21,13 +22,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${poppins.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col font-sans bg-[#121212] text-[#ededed]">
-        <HideOnDashboard>
-          <Navbar />
-        </HideOnDashboard>
-        {children}
-        <HideOnDashboard>
-          <Footer />
-        </HideOnDashboard>
+        <SmoothScroll>
+          <HideOnDashboard>
+            <Navbar />
+          </HideOnDashboard>
+          {children}
+          <HideOnDashboard>
+            <Footer />
+          </HideOnDashboard>
+        </SmoothScroll>
       </body>
     </html>
   );

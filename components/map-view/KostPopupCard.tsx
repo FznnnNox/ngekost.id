@@ -1,7 +1,11 @@
-import React from 'react';
+'use client';
+
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { ArrowRight, Home, Star, X } from 'lucide-react';
 import { formatPrice, type KostMarker } from '@/components/map-view/data';
+import { supabase } from '@/lib/supabase';
 
 type Props = {
   kost: KostMarker;
@@ -9,7 +13,33 @@ type Props = {
 };
 
 export default function KostPopupCard({ kost: k, onClose }: Props) {
+  const router = useRouter();
+  const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
   const detailHref = `/listings/${encodeURIComponent(k.slug || String(k.id))}`;
+  const loginHref = `/login?next=${encodeURIComponent(detailHref)}`;
+
+  useEffect(() => {
+    let active = true;
+    supabase.auth.getSession().then(({ data }) => {
+      if (active) setIsLoggedIn(Boolean(data.session?.user));
+    });
+
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (active) setIsLoggedIn(Boolean(session?.user));
+    });
+
+    return () => {
+      active = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  const handleActionClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (isLoggedIn === false) {
+      e.preventDefault();
+      router.push(loginHref);
+    }
+  };
 
   return (
     <div className="absolute inset-x-3 bottom-3 z-10 rounded-[22px] bg-white/95 p-4 text-[#111] shadow-[0_20px_50px_-12px_rgba(0,0,0,0.25)] ring-1 ring-black/10 backdrop-blur sm:inset-x-auto sm:bottom-4 sm:left-4 sm:w-[320px]">
@@ -67,10 +97,11 @@ export default function KostPopupCard({ kost: k, onClose }: Props) {
       )}
 
       <Link
-        href={detailHref}
+        href={isLoggedIn === false ? loginHref : detailHref}
+        onClick={handleActionClick}
         className="group mt-4 flex h-10 items-center justify-center gap-2 rounded-full bg-[#111] text-[13px] font-medium text-white transition-colors hover:bg-black"
       >
-        Book now
+        {isLoggedIn === false ? 'Login to see details' : 'Book now'}
         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
       </Link>
     </div>

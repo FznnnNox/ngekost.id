@@ -289,7 +289,7 @@ export default function ReviewSection({ boardingHouseId, baseRating = 5, baseCou
         </div>
       ) : reviews.length === 0 ? (
         <p className="mt-6 text-[13px] text-[#8a8a86]">
-          Belum ada ulasan untuk kosan ini. Jadilah yang pertama memberikan ulasan!
+          There are no reviews for this boarding house yet. Be the first to leave a review!
         </p>
       ) : (
         <ul className="mt-6 grid gap-4 sm:grid-cols-2">

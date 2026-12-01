@@ -1,48 +1,48 @@
-'use client';
+"use client";
 
-import React, { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import React, { useEffect, useState } from "react";
+import { useParams, useRouter } from "next/navigation";
 import {
-  Wifi,
   CheckCircle2,
   Store,
   Utensils,
   Landmark,
   Bus,
   GraduationCap,
-} from 'lucide-react';
-import * as api from '@/components/admin/boarding-houses/api';
-import * as testimonialApi from '@/components/admin/testimonials/api';
+} from "lucide-react";
+import * as api from "@/components/admin/boarding-houses/api";
+import * as testimonialApi from "@/components/admin/testimonials/api";
 import {
   cities,
   type BoardingHouse,
   type Room,
   type Bonus,
-} from '@/components/admin/boarding-houses/data';
-import DetailTopBar from '@/components/listing-detail/DetailTopBar';
-import PhotoGallery from '@/components/listing-detail/PhotoGallery';
-import ListingHeader from '@/components/listing-detail/ListingHeader';
-import SectionBlock from '@/components/listing-detail/SectionBlock';
-import FacilityGrid from '@/components/listing-detail/FacilityGrid';
-import LocationSection from '@/components/listing-detail/LocationSection';
-import BookingCard from '@/components/listing-detail/BookingCard';
-import ReviewSection from '@/components/listing-detail/ReviewSection';
-import { supabase } from '@/lib/supabase';
+} from "@/components/admin/boarding-houses/data";
+import DetailTopBar from "@/components/listing-detail/DetailTopBar";
+import PhotoGallery from "@/components/listing-detail/PhotoGallery";
+import ListingHeader from "@/components/listing-detail/ListingHeader";
+import SectionBlock from "@/components/listing-detail/SectionBlock";
+import FacilityGrid from "@/components/listing-detail/FacilityGrid";
+import LocationSection from "@/components/listing-detail/LocationSection";
+import BookingCard from "@/components/listing-detail/BookingCard";
+import ReviewSection from "@/components/listing-detail/ReviewSection";
+import { supabase } from "@/lib/supabase";
+import RecommendedListings from "@/components/listing-detail/RecommendedListings";
 
 function sanitizeDescriptionHtml(html: string): string {
   return html
-    .replace(/<!--[\s\S]*?-->/g, '')
-    .replace(/\s*data-[a-z0-9-]+="[^"]*"/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/\s*data-[a-z0-9-]+="[^"]*"/gi, "")
     .trim();
 }
 
 function normalizeWhatsappNumber(rawPhone?: string | null): string {
-  const fallback = '6281234567890';
+  const fallback = "6281234567890";
   if (!rawPhone) return fallback;
-  const digits = rawPhone.replace(/\D/g, '');
+  const digits = rawPhone.replace(/\D/g, "");
   if (!digits) return fallback;
-  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
-  if (digits.startsWith('62')) return digits;
+  if (digits.startsWith("0")) return `62${digits.slice(1)}`;
+  if (digits.startsWith("62")) return digits;
   return `62${digits}`;
 }
 
@@ -51,6 +51,8 @@ export default function ListingDetailPage() {
   const router = useRouter();
   const idParam = params?.id as string;
 
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
   const [house, setHouse] = useState<BoardingHouse | null>(null);
   const [rooms, setRooms] = useState<Room[]>([]);
   const [bonuses, setBonuses] = useState<Bonus[]>([]);
@@ -59,31 +61,72 @@ export default function ListingDetailPage() {
   const [reserving, setReserving] = useState(false);
 
   useEffect(() => {
+    let active = true;
+
     async function loadDetail() {
+      setCheckingAuth(true);
+      setLoading(true);
+
       try {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const user = sessionData.session?.user;
+
+        if (!user) {
+          if (active) {
+            setAuthorized(false);
+            setCheckingAuth(false);
+            setLoading(false);
+          }
+          router.replace(
+            `/login?next=${encodeURIComponent(`/listings/${idParam}`)}`,
+          );
+          return;
+        }
+
+        if (!active) return;
+        setAuthorized(true);
+        setCheckingAuth(false);
+
         const result = await api.fetchHouseDetail(idParam);
+        if (!active) return;
+
         if (result) {
           setHouse(result.house);
           setRooms(result.rooms);
           setBonuses(result.bonuses);
 
-          const reviews = await testimonialApi.fetchTestimonialsByHouse(result.house.id);
+          const reviews = await testimonialApi.fetchTestimonialsByHouse(
+            result.house.id,
+          );
+          if (!active) return;
+
           if (reviews.length > 0) {
-            const avg = reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
-            setReviewStats({ rating: Number(avg.toFixed(1)), count: reviews.length });
+            const avg =
+              reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length;
+            setReviewStats({
+              rating: Number(avg.toFixed(1)),
+              count: reviews.length,
+            });
           } else {
             setReviewStats({ rating: 0, count: 0 });
           }
         }
       } catch (err) {
-        console.error('Gagal memuat detail kosan:', err);
+        console.error("Gagal memuat detail kosan:", err);
       } finally {
-        setLoading(false);
+        if (active) {
+          setCheckingAuth(false);
+          setLoading(false);
+        }
       }
     }
 
     if (idParam) loadDetail();
-  }, [idParam]);
+
+    return () => {
+      active = false;
+    };
+  }, [idParam, router]);
 
   const handleReserveBooking = async ({
     startDate,
@@ -102,21 +145,23 @@ export default function ListingDetailPage() {
       const user = sessionData.session?.user;
 
       if (!user) {
-        router.push(`/login?next=${encodeURIComponent(`/listings/${idParam}`)}`);
+        router.push(
+          `/login?next=${encodeURIComponent(`/listings/${idParam}`)}`,
+        );
         return;
       }
 
       const tenantName =
         user.user_metadata?.full_name ||
         user.user_metadata?.name ||
-        user.email?.split('@')[0] ||
-        'Calon Penyewa';
+        user.email?.split("@")[0] ||
+        "Calon Penyewa";
 
-      const selectedRoom = rooms[0]?.name || 'Kamar Utama';
+      const selectedRoom = rooms[0]?.name || "Kamar Utama";
 
-      const res = await fetch('/api/bookings/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/bookings/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           boardingHouseId: house.id,
           tenantName,
@@ -129,7 +174,7 @@ export default function ListingDetailPage() {
 
       const bookingResult = await res.json();
       if (!res.ok) {
-        throw new Error(bookingResult.error || 'Gagal membuat booking');
+        throw new Error(bookingResult.error || "Gagal membuat booking");
       }
 
       const houseWithPhone = house as BoardingHouse & {
@@ -147,30 +192,30 @@ export default function ListingDetailPage() {
 
       const waMessage = [
         `Halo Pemilik *${house.name}*, saya *${tenantName}* ingin booking kos lewat *Ngekost.id*.`,
-        '',
+        "",
         `• *Invoice:* ${bookingResult.invoice}`,
         `• *Kamar:* ${selectedRoom}`,
         `• *Mulai Kos:* ${startDate}`,
         `• *Durasi:* ${durationMonths} Bulan`,
-        `• *Total Estimasi:* Rp ${totalAmount.toLocaleString('id-ID')}`,
-        '',
-        '---',
-        'Khusus Pemilik Kos (Update Status Otomatis):',
+        `• *Total Estimasi:* Rp ${totalAmount.toLocaleString("id-ID")}`,
+        "",
+        "---",
+        "Khusus Pemilik Kos (Update Status Otomatis):",
         `• Confirm Deal: ${bookingResult.confirmUrl}`,
         `• Cancel: ${bookingResult.cancelUrl}`,
-      ].join('\n');
+      ].join("\n");
 
       const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(waMessage)}`;
-      window.open(waUrl, '_blank', 'noopener,noreferrer');
+      window.open(waUrl, "_blank", "noopener,noreferrer");
     } catch (err) {
-      console.error('Gagal memproses reservasi:', err);
-      alert('Terjadi kesalahan saat memproses reservasi. Coba lagi.');
+      console.error("Gagal memproses reservasi:", err);
+      alert("Terjadi kesalahan saat memproses reservasi. Coba lagi.");
     } finally {
       setReserving(false);
     }
   };
 
-  if (loading) {
+  if (checkingAuth || !authorized || loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#121212]">
         <div
@@ -194,10 +239,10 @@ export default function ListingDetailPage() {
   }
 
   const cityObj = cities.find((c) => c.id === house.cityId);
-  const cityName = cityObj ? cityObj.name : 'Serang';
+  const cityName = cityObj ? cityObj.name : "Serang";
 
   const photos = [
-    house.thumbnail || '/assets/image01.png',
+    house.thumbnail || "/assets/image01.png",
     ...rooms.flatMap((r) => r.images || []),
   ];
 
@@ -207,10 +252,10 @@ export default function ListingDetailPage() {
     value: b.description,
   }));
 
-  const formattedPrice = `Rp ${house.price.toLocaleString('id-ID')}`;
+  const formattedPrice = `Rp ${house.price.toLocaleString("id-ID")}`;
   const cleanDescription = house.description
     ? sanitizeDescriptionHtml(house.description)
-    : '';
+    : "";
 
   return (
     <main className="min-h-screen bg-[#121212] px-4 py-10 text-[#ededed] sm:px-8">
@@ -245,7 +290,9 @@ export default function ListingDetailPage() {
 
             <SectionBlock title="Available Rooms">
               {rooms.length === 0 ? (
-                <p className="text-[13px] text-[#9c9c9c]">Belum ada kamar terdaftar.</p>
+                <p className="text-[13px] text-[#9c9c9c]">
+                  Belum ada kamar terdaftar.
+                </p>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2">
                   {rooms.map((r) => (
@@ -263,8 +310,10 @@ export default function ListingDetailPage() {
                         {r.squareFeet} sq ft · {r.capacity} person(s)
                       </p>
                       <p className="mt-3 text-[15px] font-semibold text-white">
-                        Rp {r.pricePerMonth.toLocaleString('id-ID')}{' '}
-                        <span className="text-[11px] font-normal text-[#9c9c9c]">/month</span>
+                        Rp {r.pricePerMonth.toLocaleString("id-ID")}{" "}
+                        <span className="text-[11px] font-normal text-[#9c9c9c]">
+                          /month
+                        </span>
                       </p>
                     </div>
                   ))}
@@ -276,15 +325,15 @@ export default function ListingDetailPage() {
               <LocationSection
                 name={house.name}
                 address={`${house.address}, ${cityName}, Banten`}
-                landmark="Dekat fasilitas umum dan kampus utama"
+                landmark="Close to public facilities and the main campus"
                 lat={house.latitude || -6.1154}
                 lng={house.longitude || 106.1503}
                 nearby={[
-                  { name: 'Minimarket', distance: '150 m', icon: Store },
-                  { name: 'Food street', distance: '300 m', icon: Utensils },
-                  { name: 'Mosque', distance: '400 m', icon: Landmark },
-                  { name: 'Bus stop', distance: '500 m', icon: Bus },
-                  { name: 'Campus', distance: '1.2 km', icon: GraduationCap },
+                  { name: "Minimarket", distance: "150 m", icon: Store },
+                  { name: "Food street", distance: "300 m", icon: Utensils },
+                  { name: "Mosque", distance: "400 m", icon: Landmark },
+                  { name: "Bus stop", distance: "500 m", icon: Bus },
+                  { name: "Campus", distance: "1.2 km", icon: GraduationCap },
                 ]}
               />
             </SectionBlock>
@@ -307,6 +356,13 @@ export default function ListingDetailPage() {
             />
           </aside>
         </div>
+
+        <RecommendedListings
+          currentHouseId={house.id}
+          currentCategoryId={house.categoryId}
+          currentCityId={house.cityId}
+          limit={3}
+        />
       </div>
     </main>
   );
