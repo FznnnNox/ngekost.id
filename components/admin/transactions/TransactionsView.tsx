@@ -101,6 +101,28 @@ export default function TransactionsView() {
     }
 
     setTransactions((prev) => prev.filter((t) => t.id !== id));
+    if (selectedTrx?.id === id) setSelectedTrx(null);
+  };
+
+  const handleDeleteMany = async (ids: number[]) => {
+    if (ids.length === 0) return;
+    if (
+      !confirm(
+        `Are you sure you want to delete ${ids.length} selected transaction record(s)?`
+      )
+    ) {
+      return;
+    }
+
+    const { error } = await supabase.from('transactions').delete().in('id', ids);
+    if (error) {
+      alert('Gagal menghapus transaksi terpilih.');
+      return;
+    }
+
+    const idSet = new Set(ids);
+    setTransactions((prev) => prev.filter((t) => !idSet.has(t.id)));
+    if (selectedTrx && idSet.has(selectedTrx.id)) setSelectedTrx(null);
   };
 
   if (loading) {
@@ -119,6 +141,7 @@ export default function TransactionsView() {
         setQuery={setQuery}
         onOpenDetail={(trx) => setSelectedTrx(trx)}
         onDelete={handleDelete}
+        onDeleteMany={handleDeleteMany}
       />
 
       {selectedTrx && (
