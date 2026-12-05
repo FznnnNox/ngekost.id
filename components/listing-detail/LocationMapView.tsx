@@ -1,91 +1,66 @@
 'use client';
 
-import 'leaflet/dist/leaflet.css';
-import React, { useEffect } from 'react';
-import L from 'leaflet';
-import { MapContainer, Marker, Popup, TileLayer, useMap } from 'react-leaflet';
-
-// Pin biru berbentuk tetesan (ujung bawah = koordinat)
-const pinIcon = L.divIcon({
-  className: 'kos-pin',
-  iconSize: [40, 52],
-  iconAnchor: [20, 52],
-  popupAnchor: [0, -50],
-  html: `
-    <svg width="40" height="52" viewBox="0 0 40 52" fill="none" xmlns="http://www.w3.org/2000/svg" style="filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))">
-      <path d="M20 1C9.5 1 1 9.5 1 20c0 14 19 31 19 31s19-17 19-31C39 9.5 30.5 1 20 1z" fill="#1457fe" stroke="#fff" stroke-width="2"/>
-      <circle cx="20" cy="20" r="9" fill="#fff"/>
-      <circle cx="20" cy="20" r="4" fill="#1457fe"/>
-    </svg>`,
-});
-
-/** Scroll-zoom hanya aktif setelah peta diklik, supaya scroll halaman (Lenis) tidak terganggu. */
-function CooperativeScroll() {
-  const map = useMap();
-
-  useEffect(() => {
-    const el = map.getContainer();
-    const onFocus = () => {
-      map.scrollWheelZoom.enable();
-      el.setAttribute('data-lenis-prevent-wheel', '');
-    };
-    const onBlur = () => {
-      map.scrollWheelZoom.disable();
-      el.removeAttribute('data-lenis-prevent-wheel');
-    };
-
-    el.addEventListener('focus', onFocus);
-    el.addEventListener('blur', onBlur);
-    return () => {
-      el.removeEventListener('focus', onFocus);
-      el.removeEventListener('blur', onBlur);
-    };
-  }, [map]);
-
-  return null;
-}
+import React from 'react';
+import { ExternalLink } from 'lucide-react';
 
 type Props = {
   name: string;
   lat: number;
   lng: number;
+  address?: string;
+  googleMapsUrl?: string;
 };
 
-export default function LocationMapView({ name, lat, lng }: Props) {
-  return (
-    <MapContainer
-      center={[lat, lng]}
-      zoom={16}
-      minZoom={5}
-      scrollWheelZoom={false}
-      className="h-full w-full"
-      style={{ background: '#eceae6', fontFamily: 'inherit' }}
-    >
-      <TileLayer
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        maxZoom={19}
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-      />
-      <CooperativeScroll />
+export default function LocationMapView({
+  name,
+  lat,
+  lng,
+  address,
+  googleMapsUrl,
+}: Props) {
+  // Gunakan nama kosan + area agar Google Maps langsung membuka kartu Place (bukan pin koordinat polos)
+  const placeQuery = address ? `${name}, ${address}` : `${name}, Serang, Banten`;
 
-      <Marker
-        position={[lat, lng]}
-        icon={pinIcon}
-        title={name}
-        // Popup nama kosan langsung terbuka saat peta dimuat
-        eventHandlers={{ add: (e) => e.target.openPopup() }}
+  // Parameter ll=${lat},${lng} membantu memusatkan kamera tetap akurat di titik koordinat kosan
+  const hasCoords =
+    typeof lat === 'number' &&
+    typeof lng === 'number' &&
+    !Number.isNaN(lat) &&
+    !Number.isNaN(lng);
+
+  const centerParam = hasCoords ? `&ll=${lat},${lng}` : '';
+
+  const embedUrl = `https://maps.google.com/maps?q=${encodeURIComponent(
+    placeQuery,
+  )}${centerParam}&z=17&ie=UTF8&iwloc=A&output=embed`;
+
+  const externalMapsUrl =
+    googleMapsUrl && googleMapsUrl.trim() !== ''
+      ? googleMapsUrl
+      : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+          placeQuery,
+        )}`;
+
+  return (
+    <div className="relative h-full w-full bg-[#181818]">
+      <iframe
+        title={`${name} Google Map`}
+        src={embedUrl}
+        loading="lazy"
+        referrerPolicy="no-referrer-when-downgrade"
+        allowFullScreen
+        className="h-full w-full border-0"
+      />
+
+      <a
+        href={externalMapsUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="absolute bottom-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-[#121212]/90 px-3.5 py-2 text-[12px] font-medium text-white ring-1 ring-white/15 backdrop-blur transition-colors hover:bg-black"
       >
-        <Popup
-          autoClose={false}
-          closeOnClick={false}
-          closeButton={false}
-          minWidth={170}
-          maxWidth={240}
-          className="[&_.leaflet-popup-content-wrapper]:!rounded-xl [&_.leaflet-popup-content-wrapper]:!bg-white [&_.leaflet-popup-content-wrapper]:!shadow-lg [&_.leaflet-popup-content]:!m-3.5"
-        >
-          <div className="text-center text-[15px] font-semibold leading-snug text-[#111]">{name}</div>
-        </Popup>
-      </Marker>
-    </MapContainer>
+        Open in Google Maps
+        <ExternalLink className="h-3.5 w-3.5" />
+      </a>
+    </div>
   );
 }

@@ -154,6 +154,19 @@ export async function deleteHouse(id: number): Promise<void> {
   if (error) fail(error);
 }
 
+export async function deleteHouses(ids: number[]): Promise<void> {
+  if (ids.length === 0) return;
+  // Anak dihapus dulu supaya tidak terhalang foreign key
+  const bonuses = await supabase.from('bonuses').delete().in('boarding_house_id', ids);
+  if (bonuses.error) fail(bonuses.error);
+
+  const rooms = await supabase.from('rooms').delete().in('boarding_house_id', ids);
+  if (rooms.error) fail(rooms.error);
+
+  const houses = await supabase.from('boarding_houses').delete().in('id', ids);
+  if (houses.error) fail(houses.error);
+}
+
 export async function createRoom(
   boardingHouseId: number,
   input: RoomForm

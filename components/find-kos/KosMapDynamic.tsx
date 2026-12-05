@@ -1,15 +1,16 @@
 'use client';
 
-import dynamic from 'next/dynamic';
+import React from 'react';
+import KosMap from '@/components/find-kos/KosMap';
+import type { Kos } from '@/components/find-kos/data';
 
-// Leaflet butuh `window`, jadi hanya dirender di browser
-const KosMapDynamic = dynamic(() => import('@/components/find-kos/KosMap'), {
-  ssr: false,
-  loading: () => (
-    <div className="flex h-full w-full items-center justify-center rounded-[28px] bg-[#eceae6] text-[13px] text-[#777]">
-      Loading map…
-    </div>
-  ),
-});
+type Props = {
+  items: Kos[];
+  selectedId: number | null;
+  hoveredId: number | null;
+  onSelect: (id: number) => void;
+};
 
-export default KosMapDynamic;
+export default function KosMapDynamic(props: Props) {
+  return <KosMap {...props} />;
+}

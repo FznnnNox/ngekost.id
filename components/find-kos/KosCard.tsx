@@ -54,7 +54,8 @@ export default function KosCard({ kos: k, selected, onSelect, onHover }: Props) 
     };
   }, [k.id]);
 
-  const toggleWish = async () => {
+  const toggleWish = async (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
     const nextWished = !wished;
     setWished(nextWished);
 
@@ -90,33 +91,31 @@ export default function KosCard({ kos: k, selected, onSelect, onHover }: Props) 
 
   return (
     <article
+      onClick={() => onSelect(k.id)}
       onMouseEnter={() => onHover(k.id)}
       onMouseLeave={() => onHover(null)}
-      className="group"
+      className="group cursor-pointer"
     >
-      {/* Foto: klik untuk menyorot pin di peta */}
+      {/* Foto: klik untuk memilih & memusatkan lokasi di Google Maps */}
       <div
-        className={`relative overflow-hidden rounded-[24px] bg-[#e9e9e6] transition-shadow ${
+        className={`relative overflow-hidden rounded-[24px] bg-[#e9e9e6] transition-all ${
           selected ? 'ring-2 ring-[#0f7b62] ring-offset-2 ring-offset-white' : ''
         }`}
       >
-        <button
-          type="button"
-          onClick={() => onSelect(k.id)}
-          aria-label={`Show ${k.name} on the map`}
-          aria-pressed={selected}
-          className="block aspect-[4/5] w-full overflow-hidden"
-        >
+        <div className="block aspect-[4/5] w-full overflow-hidden">
           <img
             src={k.img}
             alt={`${k.name} kosan`}
             loading="lazy"
             className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
           />
-        </button>
+        </div>
 
         {/* CTA ke halaman detail */}
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 backdrop-blur-[2px] transition-opacity duration-300 group-hover:opacity-100 group-focus-within:opacity-100">
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 backdrop-blur-[2px] transition-opacity duration-300 group-hover:opacity-100 group-focus-within:opacity-100"
+        >
           <Link
             href={detailHref}
             aria-label={`View details of ${k.name}`}
@@ -156,6 +155,7 @@ export default function KosCard({ kos: k, selected, onSelect, onHover }: Props) 
         <h3 className="mt-1.5 truncate text-[15px] font-semibold tracking-tight text-[#111]">
           <Link
             href={detailHref}
+            onClick={(e) => e.stopPropagation()}
             className="hover:underline underline-offset-4"
           >
             {k.name}

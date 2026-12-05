@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import SectionHeading from '@/components/sections/SectionHeading';
 import ListingFilters from '@/components/listings/ListingFilters';
 import ListingCard from '@/components/listings/ListingCard';
@@ -9,12 +9,18 @@ import { categories, cities } from '@/components/admin/boarding-houses/data';
 import * as api from '@/components/admin/boarding-houses/api';
 import { supabase } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
+import {
+  fetchRoadDistanceMeters,
+  formatKm,
+} from '@/lib/campus-distance';
+
+type EnrichedListing = Listing & { id: number; distanceMeters: number };
 
 export default function ListingsSection() {
   const router = useRouter();
   const [filter, setFilter] = useState<Filter>('All');
   const [savedIds, setSavedIds] = useState<Set<number>>(new Set());
-  const [listings, setListings] = useState<(Listing & { id: number })[]>([]);
+  const [listings, setListings] = useState<EnrichedListing[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
@@ -32,39 +38,58 @@ export default function ListingsSection() {
 
         setSavedIds(new Set(userWishlist));
 
-        const mappedListings = houses.map((house) => {
-          const cat = categories.find((c) => c.id === house.categoryId);
-          const kind = (
-            cat?.name === 'Male' || cat?.name === 'Female' || cat?.name === 'Mixed'
-              ? cat.name
-              : 'Mixed'
-          ) as 'Male' | 'Female' | 'Mixed';
+        const mappedListings: EnrichedListing[] = await Promise.all(
+          houses.map(async (house) => {
+            const cat = categories.find((c) => c.id === house.categoryId);
+            const kind = (
+              cat?.name === 'Male' || cat?.name === 'Female' || cat?.name === 'Mixed'
+                ? cat.name
+                : 'Mixed'
+            ) as 'Male' | 'Female' | 'Mixed';
 
-          const cityObj = cities.find((c) => c.id === house.cityId);
-          const areaName = cityObj ? cityObj.name : 'Serang';
+            const cityObj = cities.find((c) => c.id === house.cityId);
+            const areaName = cityObj ? cityObj.name : 'Serang';
 
-          const houseRooms = rooms.filter((r) => r.boardingHouseId === house.id);
-          const totalLeft = houseRooms.filter((r) => r.isAvailable).length;
-          const sizeStr = houseRooms.length > 0 ? `${houseRooms[0].squareFeet} m²` : '12 m²';
+            const houseRooms = rooms.filter((r) => r.boardingHouseId === house.id);
+            const totalLeft = houseRooms.filter((r) => r.isAvailable).length;
+            const validSqFt = houseRooms.find((r) => Number(r.squareFeet) > 0)?.squareFeet;
+            const sizeStr = validSqFt ? `${validSqFt} m²` : '12 m²';
 
-          const houseBonuses = bonuses.filter((b) => b.boardingHouseId === house.id);
-          const tags = houseBonuses.map((b) => b.name as Tag);
+            const hasCoords =
+              typeof house.latitude === 'number' &&
+              typeof house.longitude === 'number' &&
+              Number.isFinite(house.latitude) &&
+              Number.isFinite(house.longitude) &&
+              !(house.latitude === 0 && house.longitude === 0);
 
-          return {
-            id: house.id,
-            slug: house.slug || String(house.id),
-            name: house.name,
-            area: `${house.address || ''}, ${areaName}`.replace(/^,\s*/, ''),
-            type: kind,
-            rating: 4.8,
-            reviews: 100,
-            price: `Rp ${house.price.toLocaleString('id-ID')}`,
-            size: sizeStr,
-            left: totalLeft > 0 ? totalLeft : 1,
-            tags,
-            img: house.thumbnail || '/assets/image01.png',
-          };
-        });
+            const distMeters = hasCoords
+              ? await fetchRoadDistanceMeters(house.latitude, house.longitude)
+              : 1000;
+
+            const isSuteraRecommended = /sutera\s*residence/i.test(house.name);
+
+            const houseBonuses = bonuses.filter((b) => b.boardingHouseId === house.id);
+            const tags = houseBonuses.map((b) => b.name as Tag);
+
+            return {
+              id: house.id,
+              slug: house.slug || String(house.id),
+              name: house.name,
+              area: `${house.address || ''}, ${areaName}`.replace(/^,\s*/, ''),
+              type: kind,
+              rating: 4.8,
+              reviews: 100,
+              price: `Rp ${house.price.toLocaleString('id-ID')}`,
+              size: sizeStr,
+              distanceLabel: `${formatKm(distMeters)} to UNPAM`,
+              distanceMeters: distMeters,
+              isRecommended: isSuteraRecommended,
+              left: totalLeft > 0 ? totalLeft : 1,
+              tags,
+              img: house.thumbnail || '/assets/image01.png',
+            };
+          }),
+        );
 
         setListings(mappedListings);
       } catch (err) {
@@ -77,7 +102,14 @@ export default function ListingsSection() {
     initData();
   }, []);
 
-  const shown = listings.filter((l) => filter === 'All' || l.type === filter);
+  const shown = useMemo(() => {
+    const filtered = listings.filter((l) => filter === 'All' || l.type === filter);
+    return [...filtered].sort((a, b) => {
+      if (a.isRecommended && !b.isRecommended) return -1;
+      if (!a.isRecommended && b.isRecommended) return 1;
+      return 0;
+    });
+  }, [listings, filter]);
 
   const toggleSaved = async (houseName: string) => {
     if (!currentUserId) {

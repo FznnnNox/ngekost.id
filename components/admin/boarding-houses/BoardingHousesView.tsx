@@ -17,6 +17,7 @@ import { RoomsTab } from '@/components/admin/boarding-houses/RoomsTab';
 import { HouseListView } from '@/components/admin/boarding-houses/HouseListView';
 import { Toast } from '@/components/admin/ui/Toast';
 import { DeleteBoardingHouseModal } from '@/components/admin/boarding-houses/DeleteBoardingHouseModal';
+import { DeleteSelectedBoardingHousesModal } from '@/components/admin/boarding-houses/DeleteSelectedBoardingHousesModal';
 
 type HouseForm = Omit<BoardingHouse, 'id'>;
 type RoomForm = Omit<Room, 'id' | 'boardingHouseId'>;
@@ -61,6 +62,11 @@ export default function BoardingHousesView() {
   const [deleteTarget, setDeleteTarget] = useState<BoardingHouse | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
+  // ---------- pilihan baris (checkbox) ----------
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [deleteSelectedOpen, setDeleteSelectedOpen] = useState(false);
+  const [isDeletingSelected, setIsDeletingSelected] = useState(false);
+
   const [toast, setToast] = useState<ToastState>(null);
 
   const notify = useCallback((message: string, variant: 'success' | 'error' = 'success') => {
@@ -79,6 +85,11 @@ export default function BoardingHousesView() {
       .catch((e) => notify(errorMessage(e), 'error'))
       .finally(() => setLoading(false));
   }, [notify]);
+
+  // Pilihan dikosongkan saat pencarian berubah, supaya baris yang tersembunyi tidak ikut terhapus
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [query]);
 
   const activeHouse = houses.find((h) => h.id === activeId) ?? null;
   const showDetail = isCreating || activeHouse !== null;
@@ -182,6 +193,7 @@ export default function BoardingHousesView() {
       setHouses((prev) => prev.filter((h) => h.id !== id));
       setRooms((prev) => prev.filter((r) => r.boardingHouseId !== id));
       setBonuses((prev) => prev.filter((b) => b.boardingHouseId !== id));
+      setSelectedIds((prev) => prev.filter((x) => x !== id));
       if (activeId === id) closeDetail();
       notify('Boarding house berhasil dihapus.');
     } catch (e) {
@@ -189,6 +201,38 @@ export default function BoardingHousesView() {
     } finally {
       setIsDeleting(false);
       setDeleteTarget(null);
+    }
+  };
+
+  const toggleSelect = (id: number) =>
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+
+  // "Select all" memilih semua baris yang sedang tampil (hasil pencarian)
+  const toggleSelectAll = (checked: boolean) =>
+    setSelectedIds(checked ? filteredHouses.map((h) => h.id) : []);
+
+  const selectedHouses = houses.filter((h) => selectedIds.includes(h.id));
+  const selectedRoomCount = rooms.filter((r) => selectedIds.includes(r.boardingHouseId)).length;
+  const selectedBonusCount = bonuses.filter((b) => selectedIds.includes(b.boardingHouseId)).length;
+
+  const closeDeleteSelectedModal = useCallback(() => setDeleteSelectedOpen(false), []);
+
+  const confirmDeleteSelected = async () => {
+    const ids = selectedIds;
+    setIsDeletingSelected(true);
+    try {
+      await api.deleteHouses(ids);
+      setHouses((prev) => prev.filter((h) => !ids.includes(h.id)));
+      setRooms((prev) => prev.filter((r) => !ids.includes(r.boardingHouseId)));
+      setBonuses((prev) => prev.filter((b) => !ids.includes(b.boardingHouseId)));
+      setSelectedIds([]);
+      if (activeId !== null && ids.includes(activeId)) closeDetail();
+      notify(`${ids.length} boarding house berhasil dihapus.`);
+    } catch (e) {
+      notify(errorMessage(e), 'error');
+    } finally {
+      setIsDeletingSelected(false);
+      setDeleteSelectedOpen(false);
     }
   };
 
@@ -274,6 +318,10 @@ export default function BoardingHousesView() {
           onSelectHouse={handleSelectHouse}
           onDeleteHouse={requestDeleteHouse}
           onStartCreate={handleStartCreate}
+          selectedIds={selectedIds}
+          onToggleSelect={toggleSelect}
+          onToggleSelectAll={toggleSelectAll}
+          onDeleteSelected={() => setDeleteSelectedOpen(true)}
         />
       ) : (
         <>
@@ -339,6 +387,17 @@ export default function BoardingHousesView() {
           isSubmitting={isDeleting}
           onClose={closeDeleteModal}
           onConfirm={confirmDeleteHouse}
+        />
+      )}
+
+      {deleteSelectedOpen && (
+        <DeleteSelectedBoardingHousesModal
+          names={selectedHouses.map((h) => h.name)}
+          roomCount={selectedRoomCount}
+          bonusCount={selectedBonusCount}
+          isSubmitting={isDeletingSelected}
+          onClose={closeDeleteSelectedModal}
+          onConfirm={confirmDeleteSelected}
         />
       )}
 

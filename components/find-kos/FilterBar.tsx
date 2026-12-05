@@ -1,19 +1,29 @@
+'use client';
+
 import React from 'react';
 import { ChevronDown, MapPin, RotateCcw, Search, Wallet } from 'lucide-react';
 
 export type PriceRange = 'any' | 'low' | 'mid' | 'high';
 
-export const priceOptions: { value: PriceRange; label: string }[] = [
+export type SelectOption<T extends string | number> = {
+  value: T;
+  label: string;
+};
+
+export const priceOptions: SelectOption<PriceRange>[] = [
   { value: 'any', label: 'Any price' },
   { value: 'low', label: 'Under Rp 500K' },
   { value: 'mid', label: 'Rp 500K - 1M' },
   { value: 'high', label: 'Above Rp 1M' },
 ];
 
-export const distanceOptions = [
-  { value: 500, label: 'Within 500 m' },
-  { value: 1000, label: 'Within 1 km' },
+export const distanceOptions: SelectOption<number>[] = [
+  { value: 0, label: 'Any distance' },
+  { value: 500, label: 'Within 0.5 km' },
+  { value: 1000, label: 'Within 1.0 km' },
   { value: 1500, label: 'Within 1.5 km' },
+  { value: 3000, label: 'Within 3.0 km' },
+  { value: 5000, label: 'Within 5.0 km' },
 ];
 
 type Props = {
@@ -21,8 +31,10 @@ type Props = {
   onQuery: (v: string) => void;
   price: PriceRange;
   onPrice: (v: PriceRange) => void;
+  priceChoices?: SelectOption<PriceRange>[];
   maxDistance: number;
   onMaxDistance: (v: number) => void;
+  distanceChoices?: SelectOption<number>[];
   onReset: () => void;
   onSubmit: () => void;
 };
@@ -30,7 +42,18 @@ type Props = {
 const chip =
   'relative flex h-11 items-center rounded-full border border-black/10 bg-white text-[13px] text-[#333] transition-colors focus-within:border-[#111] hover:border-black/25';
 
-export default function FilterBar({ query, onQuery, price, onPrice, maxDistance, onMaxDistance, onReset, onSubmit }: Props) {
+export default function FilterBar({
+  query,
+  onQuery,
+  price,
+  onPrice,
+  priceChoices = priceOptions,
+  maxDistance,
+  onMaxDistance,
+  distanceChoices = distanceOptions,
+  onReset,
+  onSubmit,
+}: Props) {
   return (
     <form
       onSubmit={(e) => {
@@ -59,7 +82,7 @@ export default function FilterBar({ query, onQuery, price, onPrice, maxDistance,
           onChange={(e) => onPrice(e.target.value as PriceRange)}
           className="h-full w-full cursor-pointer appearance-none bg-transparent outline-none"
         >
-          {priceOptions.map((o) => (
+          {priceChoices.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>
@@ -76,7 +99,7 @@ export default function FilterBar({ query, onQuery, price, onPrice, maxDistance,
           onChange={(e) => onMaxDistance(Number(e.target.value))}
           className="h-full w-full cursor-pointer appearance-none bg-transparent outline-none"
         >
-          {distanceOptions.map((o) => (
+          {distanceChoices.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
             </option>

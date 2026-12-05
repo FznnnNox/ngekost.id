@@ -1,7 +1,12 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import FilterBar, { type PriceRange } from '@/components/find-kos/FilterBar';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import FilterBar, {
+  distanceOptions,
+  priceOptions,
+  type PriceRange,
+  type SelectOption,
+} from '@/components/find-kos/FilterBar';
 import ResultsHeader, {
   type Sort,
   type TypeFilter,
@@ -9,7 +14,11 @@ import ResultsHeader, {
 } from '@/components/find-kos/ResultsHeader';
 import KosCard from '@/components/find-kos/KosCard';
 import KosMapDynamic from '@/components/find-kos/KosMapDynamic';
-import { fetchDynamicKosList, type Kos } from '@/components/find-kos/data';
+import {
+  fetchDynamicKosList,
+  formatPrice,
+  type Kos,
+} from '@/components/find-kos/data';
 
 const priceMatch = (price: number, range: PriceRange) =>
   range === 'any' ||
@@ -23,11 +32,14 @@ export default function FindKosView() {
 
   const [query, setQuery] = useState('');
   const [price, setPrice] = useState<PriceRange>('any');
-  const [maxDistance, setMaxDistance] = useState<number>(50_000);
+  // 0 berarti mencakup semua jarak (tanpa batas maksimal)
+  const [maxDistance, setMaxDistance] = useState<number>(0);
   const [type, setType] = useState<TypeFilter>('All');
   const [sort, setSort] = useState<Sort>('nearest');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [hoveredId, setHoveredId] = useState<number | null>(null);
+
+  const mapSectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -43,6 +55,67 @@ export default function FindKosView() {
       active = false;
     };
   }, []);
+
+  // Opsi harga dinamis sesuai data kosan yang tersedia
+  const dynamicPriceChoices = useMemo<SelectOption<PriceRange>[]>(() => {
+    if (kosList.length === 0) return priceOptions;
+
+    const prices = kosList.map((k) => k.price).filter((p) => Number.isFinite(p));
+    const minP = Math.min(...prices);
+    const maxP = Math.max(...prices);
+
+    const choices: SelectOption<PriceRange>[] = [
+      {
+        value: 'any',
+        label: `All prices (${formatPrice(minP)} - ${formatPrice(maxP)})`,
+      },
+    ];
+
+    if (prices.some((p) => p < 500_000)) {
+      choices.push({ value: 'low', label: 'Under Rp 500K' });
+    }
+    if (prices.some((p) => p >= 500_000 && p <= 1_000_000)) {
+      choices.push({ value: 'mid', label: 'Rp 500K - 1M' });
+    }
+    if (prices.some((p) => p > 1_000_000)) {
+      choices.push({ value: 'high', label: 'Above Rp 1M' });
+    }
+
+    return choices;
+  }, [kosList]);
+
+  // Opsi jarak dinamis agar mencakup jarak terjauh dari seluruh data kosan
+  const dynamicDistanceChoices = useMemo<SelectOption<number>[]>(() => {
+    if (kosList.length === 0) return distanceOptions;
+
+    const maxActualMeters = Math.max(
+      ...kosList.map((k) => k.distance).filter((d) => Number.isFinite(d) && d > 0),
+      0,
+    );
+    const maxKmLabel = `${Math.max(0.1, maxActualMeters / 1000).toFixed(1)} km`;
+
+    const base: SelectOption<number>[] = [
+      {
+        value: 0,
+        label: maxActualMeters > 0 ? `All distances (up to ${maxKmLabel})` : 'Any distance',
+      },
+      { value: 500, label: 'Within 0.5 km' },
+      { value: 1000, label: 'Within 1.0 km' },
+      { value: 1500, label: 'Within 1.5 km' },
+      { value: 3000, label: 'Within 3.0 km' },
+    ];
+
+    // Jika ada kosan di atas 3 km, tambahkan batas atas dinamis yang mencakup semua data
+    if (maxActualMeters > 3000) {
+      const roundedUpMeters = Math.ceil(maxActualMeters / 500) * 500;
+      base.push({
+        value: roundedUpMeters,
+        label: `Within ${(roundedUpMeters / 1000).toFixed(1)} km`,
+      });
+    }
+
+    return base;
+  }, [kosList]);
 
   const base = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -77,10 +150,20 @@ export default function FindKosView() {
     return sorted;
   }, [base, type, sort]);
 
+  const handleSelectKos = (id: number) => {
+    setSelectedId(id === 0 ? null : id);
+    if (id !== 0 && typeof window !== 'undefined' && window.innerWidth < 1024) {
+      mapSectionRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    }
+  };
+
   const reset = () => {
     setQuery('');
     setPrice('any');
-    setMaxDistance(50_000);
+    setMaxDistance(0);
     setType('All');
     setSort('nearest');
     setSelectedId(null);
@@ -93,8 +176,10 @@ export default function FindKosView() {
         onQuery={setQuery}
         price={price}
         onPrice={setPrice}
+        priceChoices={dynamicPriceChoices}
         maxDistance={maxDistance}
         onMaxDistance={setMaxDistance}
+        distanceChoices={dynamicDistanceChoices}
         onReset={reset}
         onSubmit={() =>
           document
@@ -104,12 +189,15 @@ export default function FindKosView() {
       />
 
       <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_440px] xl:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="h-[380px] lg:sticky lg:top-24 lg:order-2 lg:h-[calc(100vh-8rem)] lg:min-h-[560px]">
+        <div
+          ref={mapSectionRef}
+          className="h-[380px] lg:sticky lg:top-24 lg:order-2 lg:h-[calc(100vh-8rem)] lg:min-h-[560px]"
+        >
           <KosMapDynamic
             items={shown}
             selectedId={selectedId}
             hoveredId={hoveredId}
-            onSelect={setSelectedId}
+            onSelect={handleSelectKos}
           />
         </div>
 
@@ -148,7 +236,7 @@ export default function FindKosView() {
                   key={k.id}
                   kos={k}
                   selected={k.id === selectedId}
-                  onSelect={setSelectedId}
+                  onSelect={handleSelectKos}
                   onHover={setHoveredId}
                 />
               ))}

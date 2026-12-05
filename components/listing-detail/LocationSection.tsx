@@ -8,10 +8,19 @@ type Props = {
   landmark: string;
   lat: number;
   lng: number;
+  googleMapsUrl?: string;
   nearby: NearbyItem[];
 };
 
-export default function LocationSection({ name, address, landmark, lat, lng, nearby }: Props) {
+export default function LocationSection({
+  name,
+  address,
+  landmark,
+  lat,
+  lng,
+  googleMapsUrl,
+  nearby,
+}: Props) {
   return (
     <div>
       <div className="space-y-2 text-[14px] leading-relaxed text-[#9c9c9c]">
@@ -26,7 +35,13 @@ export default function LocationSection({ name, address, landmark, lat, lng, nea
       </div>
 
       <div className="mt-5">
-        <LocationMap name={name} lat={lat} lng={lng} />
+        <LocationMap
+          name={name}
+          lat={lat}
+          lng={lng}
+          address={address}
+          googleMapsUrl={googleMapsUrl}
+        />
       </div>
 
       <ul className="mt-4 grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-3">

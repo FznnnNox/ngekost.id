@@ -1,5 +1,3 @@
-"use client";
-
 import React, { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -60,6 +58,7 @@ export default function ListingCard({
   const filledStars = Math.round(l.rating);
   const kind = kindStyle[l.type];
   const KindIcon = kind.icon;
+  const topRightLabel = l.distanceLabel || l.size;
 
   const handleBookNow = async () => {
     setCheckingAuth(true);
@@ -118,6 +117,12 @@ export default function ListingCard({
             {l.type}
           </span>
         </div>
+
+        {l.isRecommended && (
+          <span className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-[#e8e2b8] px-3 py-1 text-[11px] font-semibold text-[#111] shadow-md">
+            Recommended
+          </span>
+        )}
       </div>
 
       <div className="mt-4 flex flex-1 flex-col">
@@ -127,7 +132,7 @@ export default function ListingCard({
           </h4>
 
           <div className="shrink-0 whitespace-nowrap text-right text-[12px] leading-tight text-[#9c9c9c]">
-            <div className="text-[#ededed]">{l.size}</div>
+            <div className="font-medium text-[#e8e2b8]">{topRightLabel}</div>
             <div className="mt-1 flex items-center justify-end gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-[#f0f0f0]" />
               {l.left} room{l.left > 1 ? "s" : ""} left

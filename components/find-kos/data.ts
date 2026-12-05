@@ -1,4 +1,9 @@
 import { supabase } from '@/lib/supabase';
+import {
+  fetchRoadDistanceMeters,
+  formatKm,
+  straightDistanceMeters,
+} from '@/lib/campus-distance';
 
 export type KosType = 'Male' | 'Female' | 'Mixed';
 
@@ -19,8 +24,8 @@ export type Kos = {
   distance: number;
 };
 
-// Koordinat asli Universitas Pamulang Serang (Jl. Pantura No.6, Kalodran, Walantaka)
-export const UNPAM_CENTER: [number, number] = [-6.1224969, 106.203183];
+// Koordinat resmi Universitas Pamulang Serang (Jl. Pantura No.6, Kalodran, Walantaka)
+export const UNPAM_CENTER: [number, number] = [-6.121254714844191, 106.20603540755263];
 export const UNPAM_NAME = 'Universitas Pamulang Serang';
 export const UNPAM_ADDRESS = 'Jl. Pantura No.6, Kalodran, Kec. Walantaka, Kota Serang';
 export const UNPAM_MAPS_URL =
@@ -37,14 +42,7 @@ const at = (north: number, east: number): [number, number] => [
 ];
 
 export function distanceMeters(a: [number, number], b: [number, number]) {
-  const R = 6_371_000;
-  const toRad = (d: number) => (d * Math.PI) / 180;
-  const dLat = toRad(b[0] - a[0]);
-  const dLng = toRad(b[1] - a[1]);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * Math.sin(dLng / 2) ** 2;
-  return Math.round(2 * R * Math.asin(Math.sqrt(h)));
+  return straightDistanceMeters(a, b);
 }
 
 export const formatPrice = (n: number) =>
@@ -52,8 +50,7 @@ export const formatPrice = (n: number) =>
     ? `Rp ${(n / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`
     : `Rp ${Math.round(n / 1000)}K`;
 
-export const formatDistance = (m: number) =>
-  m < 1000 ? `${m} m` : `${(m / 1000).toFixed(1)} km`;
+export const formatDistance = (m: number) => formatKm(m);
 
 function mapCategoryToKosType(categoryId: number | null): KosType {
   if (categoryId === 1) return 'Male';
@@ -97,46 +94,48 @@ export async function fetchDynamicKosList(): Promise<Kos[]> {
     reviewByHouse.set(hid, cur);
   }
 
-  return (housesRes.data || []).map((row: any, idx: number) => {
-    const id = Number(row.id);
-    const hasCoords =
-      row.latitude !== null &&
-      row.longitude !== null &&
-      Number.isFinite(Number(row.latitude)) &&
-      Number.isFinite(Number(row.longitude));
+  return Promise.all(
+    (housesRes.data || []).map(async (row: any, idx: number) => {
+      const id = Number(row.id);
+      const hasCoords =
+        row.latitude !== null &&
+        row.longitude !== null &&
+        Number.isFinite(Number(row.latitude)) &&
+        Number.isFinite(Number(row.longitude));
 
-    const fallbackOffset = at(((idx % 4) - 1.5) * 280, ((idx % 3) - 1) * 320);
-    const lat = hasCoords ? Number(row.latitude) : fallbackOffset[0];
-    const lng = hasCoords ? Number(row.longitude) : fallbackOffset[1];
-    const distance = distanceMeters(UNPAM_CENTER, [lat, lng]);
+      const fallbackOffset = at(((idx % 4) - 1.5) * 280, ((idx % 3) - 1) * 320);
+      const lat = hasCoords ? Number(row.latitude) : fallbackOffset[0];
+      const lng = hasCoords ? Number(row.longitude) : fallbackOffset[1];
+      const distance = await fetchRoadDistanceMeters(lat, lng);
 
-    const rmInfo = roomsByHouse.get(id);
-    const firstSize = rmInfo?.sizes[0];
-    const sizeLabel = firstSize ? `${firstSize} m²` : '12 m²';
-    const leftRooms = rmInfo ? rmInfo.available : 3;
+      const rmInfo = roomsByHouse.get(id);
+      const firstSize = rmInfo?.sizes[0];
+      const sizeLabel = firstSize ? `${firstSize} m²` : '12 m²';
+      const leftRooms = rmInfo ? rmInfo.available : 3;
 
-    const revInfo = reviewByHouse.get(id);
-    const avgRating =
-      revInfo && revInfo.count > 0
-        ? Number((revInfo.sum / revInfo.count).toFixed(1))
-        : 4.5;
-    const reviewCount = revInfo ? revInfo.count : 0;
+      const revInfo = reviewByHouse.get(id);
+      const avgRating =
+        revInfo && revInfo.count > 0
+          ? Number((revInfo.sum / revInfo.count).toFixed(1))
+          : 4.5;
+      const reviewCount = revInfo ? revInfo.count : 0;
 
-    return {
-      id,
-      slug: row.slug || String(id),
-      name: row.name || 'Unnamed Kos',
-      area: row.address || 'Kelodran, Walantaka',
-      type: mapCategoryToKosType(row.category_id),
-      price: Number(row.price || 0),
-      size: sizeLabel,
-      left: leftRooms,
-      rating: avgRating,
-      reviews: reviewCount,
-      img: row.thumbnail || '/assets/image01.png',
-      lat,
-      lng,
-      distance,
-    };
-  });
+      return {
+        id,
+        slug: row.slug || String(id),
+        name: row.name || 'Unnamed Kos',
+        area: row.address || 'Kelodran, Walantaka',
+        type: mapCategoryToKosType(row.category_id),
+        price: Number(row.price || 0),
+        size: sizeLabel,
+        left: leftRooms,
+        rating: avgRating,
+        reviews: reviewCount,
+        img: row.thumbnail || '/assets/image01.png',
+        lat,
+        lng,
+        distance,
+      };
+    }),
+  );
 }
